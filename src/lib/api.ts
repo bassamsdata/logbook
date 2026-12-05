@@ -40,5 +40,6 @@ export const api = {
   saveProfile: (change: Partial<Profile> & { id: string }) => post<{ ok: boolean }>("/api/profiles", change),
   reindex: () => post<{ ok: boolean }>("/api/reindex", {}),
   imageUrl: (key: string, ref: string) => `/api/image?key=${encodeURIComponent(key)}&ref=${encodeURIComponent(ref)}`,
+  phone: () => get<{ available: boolean; serving: boolean; url: string | null }>("/api/phone"),
   exportUrl: (key: string, opts: { tools: boolean; thinking: boolean; format?: "md" | "html" }) => `/api/export?key=${encodeURIComponent(key)}&tools=${opts.tools ? 1 : 0}&thinking=${opts.thinking ? 1 : 0}${opts.format === "html" ? "&format=html" : ""}`,
 };

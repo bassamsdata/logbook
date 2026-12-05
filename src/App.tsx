@@ -11,6 +11,20 @@ import { toast, useToasts } from "./lib/toast.ts";
 
 interface Route { key: string | null; turn: number | null }
 
+const NARROW = "(max-width: 800px)";
+
+/** a phone or a narrow window: the list and the open session are two screens, not side by side */
+function useNarrow(): boolean {
+  const [narrow, setNarrow] = useState(() => matchMedia(NARROW).matches);
+  useEffect(() => {
+    const query = matchMedia(NARROW);
+    const change = () => setNarrow(query.matches);
+    query.addEventListener("change", change);
+    return () => query.removeEventListener("change", change);
+  }, []);
+  return narrow;
+}
+
 function parseHash(): Route {
   const match = /^#\/s\/([^/]+)(?:\/t\/(\d+))?/.exec(location.hash);
   return match ? { key: decodeURIComponent(match[1]!), turn: match[2] === undefined ? null : Number(match[2]) } : { key: null, turn: null };
@@ -29,6 +43,9 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [liveTick, setLiveTick] = useState(0);
+  const narrow = useNarrow();
+  // a session opened from the list on a phone: Back returns there through history, as the back gesture does
+  const openedFromList = useRef(false);
   const filter = useMemo(() => new Set(settings.profileFilter), [settings.profileFilter]);
   const searchRef = useRef<HTMLInputElement>(null);
   const order = useRef<string[]>([]);
@@ -92,8 +109,19 @@ export function App() {
 
   const open = useCallback((key: string, turn?: number) => {
     const hash = `#/s/${encodeURIComponent(key)}${turn === undefined ? "" : `/t/${turn}`}`;
-    if (location.hash === hash) setRoute(parseHash()); else location.hash = hash;
-    if (matchMedia("(max-width: 800px)").matches) setSidebarOpen(false);
+    if (location.hash === hash) { setRoute(parseHash()); return; }
+    if (matchMedia(NARROW).matches && routeRef.current.key === null) {
+      openedFromList.current = true;
+      location.hash = hash;
+    } else if (matchMedia(NARROW).matches) {
+      location.replace(hash); // one session to the next on a phone: Back still goes to the list
+    } else location.hash = hash;
+  }, []);
+
+  const back = useCallback(() => {
+    if (openedFromList.current) { openedFromList.current = false; history.back(); return; }
+    history.pushState(null, "", `${location.pathname}${location.search}`);
+    setRoute({ key: null, turn: null });
   }, []);
 
   const onOrder = useCallback((keys: string[]) => { order.current = keys; }, []);
@@ -117,7 +145,7 @@ export function App() {
         const at = routeRef.current.key === null ? -1 : list.indexOf(routeRef.current.key);
         const next = list[Math.max(0, Math.min(list.length - 1, at + step))];
         if (next) { event.preventDefault(); open(next); }
-      } else if (event.key === "[") setSidebarOpen((o) => !o);
+      } else if (event.key === "[" && !matchMedia(NARROW).matches) setSidebarOpen((o) => !o);
       else if (event.key === ",") setSettingsOpen(true);
     };
     addEventListener("keydown", key);
@@ -127,7 +155,7 @@ export function App() {
   const onFilter = useCallback((next: Set<string>) => updateSettings({ profileFilter: [...next] }), []);
   const reindex = useCallback(() => { api.reindex().then(() => toast("Rescanning every profile…"), (e: unknown) => toast(String(e), true)); }, []);
 
-  return <div className={`app${sidebarOpen ? "" : " sidebar-hidden"}`}>
+  return <div className={`app${sidebarOpen || narrow ? "" : " sidebar-hidden"}${route.key !== null ? " has-session" : ""}`}>
     <Sidebar ref={searchRef} sessions={sessions} profiles={profiles} status={status} current={route.key} query={query} onQuery={setQuery}
       results={results} searching={searching} onOpen={open} onSettings={() => setSettingsOpen(true)} onReindex={reindex}
       filter={filter} onFilter={onFilter} onOrder={onOrder} />
@@ -136,7 +164,7 @@ export function App() {
       {!sidebarOpen && <button type="button" className="icon-button sidebar-show" title="Show the sidebar ([)" aria-label="Show the sidebar" onClick={() => setSidebarOpen(true)}><PanelLeft /></button>}
       {route.key === null
         ? <Home sessions={sessions} profiles={profiles} status={status} onFilter={onFilter} onOpen={open} />
-        : <SessionView key={route.key} sessionKey={route.key} turn={route.turn} home={home} liveTick={liveTick} query={query} />}
+        : <SessionView key={route.key} sessionKey={route.key} turn={route.turn} home={home} liveTick={liveTick} query={query} onBack={back} />}
     </main>
     {settingsOpen && <SettingsDialog profiles={profiles} onClose={() => setSettingsOpen(false)} onProfilesChanged={() => { loadProfiles(); setTimeout(loadSessions, 800); }} />}
     <Toasts />

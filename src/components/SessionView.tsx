@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowDownToLine, ArrowUpToLine, Bot, Brain, ChevronDown, ClipboardCopy, Download, FileText, Folder, GitBranch, Hash, ListCollapse, ListTree, MoreHorizontal, Play, Plus, SquareTerminal } from "lucide-react";
+import { ArrowDownToLine, ArrowUpToLine, Bot, Brain, ChevronDown, ChevronLeft, ClipboardCopy, Download, FileText, Folder, GitBranch, Hash, ListCollapse, ListTree, MoreHorizontal, Play, Plus, SquareTerminal } from "lucide-react";
 import type { RexTarget, SessionDetail } from "../../shared/types.ts";
 import { api } from "../lib/api.ts";
 import { copyText, fullTime, relativeTime, tildify } from "../lib/format.ts";
@@ -13,7 +13,7 @@ const LIVE_MS = 3 * 60_000;
 const FIRST_CHUNK = 80;
 const CHUNK = 160;
 
-export function SessionView({ sessionKey, turn, home, liveTick, query }: { sessionKey: string; turn: number | null; home: string | null; liveTick: number; query: string }) {
+export function SessionView({ sessionKey, turn, home, liveTick, query, onBack }: { sessionKey: string; turn: number | null; home: string | null; liveTick: number; query: string; onBack: () => void }) {
   const settings = useSettings();
   const [detail, setDetail] = useState<SessionDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -113,6 +113,7 @@ export function SessionView({ sessionKey, turn, home, liveTick, query }: { sessi
 
   return <>
     <header className="session-head">
+      <button type="button" className="icon-button session-back" aria-label="Back to the sessions" title="Sessions" onClick={onBack}><ChevronLeft /></button>
       <div className="session-head-main">
         <h1 className="session-title"><AgentMark agent={session.agent} size={18} /><span title={session.title}>{session.title}</span>{live && <span className="live-dot" title="Active in the last few minutes: updates live" />}</h1>
         <div className="session-meta">
@@ -130,8 +131,8 @@ export function SessionView({ sessionKey, turn, home, liveTick, query }: { sessi
         </div>
       </div>
       <div className="session-actions">
-        <button type="button" className="icon-button" aria-pressed={settings.showThinking} title={settings.showThinking ? "Hide thinking" : "Show thinking"} onClick={() => updateSettings({ showThinking: !settings.showThinking })}><Brain /></button>
-        <button type="button" className="icon-button" aria-pressed={settings.expandWork} title={settings.expandWork ? "Fold tool calls" : "Unfold tool calls"} onClick={() => updateSettings({ expandWork: !settings.expandWork })}>{settings.expandWork ? <ListCollapse /> : <ListTree />}</button>
+        <button type="button" className="icon-button session-toggle" aria-pressed={settings.showThinking} title={settings.showThinking ? "Hide thinking" : "Show thinking"} onClick={() => updateSettings({ showThinking: !settings.showThinking })}><Brain /></button>
+        <button type="button" className="icon-button session-toggle" aria-pressed={settings.expandWork} title={settings.expandWork ? "Fold tool calls" : "Unfold tool calls"} onClick={() => updateSettings({ expandWork: !settings.expandWork })}>{settings.expandWork ? <ListCollapse /> : <ListTree />}</button>
         {detail.children.length > 0 && <Popover trigger={({ toggle, open }) => <button type="button" className="btn btn-ghost" aria-expanded={open} onClick={toggle}><Bot /><span className="btn-label">{detail.children.length} sub</span></button>}>
           {(close) => <>
             <div className="menu-heading">Subagent sessions</div>
@@ -158,6 +159,10 @@ export function SessionView({ sessionKey, turn, home, liveTick, query }: { sessi
           onClick={() => void copyText(detail.resume_command).then(() => toast(`Copied: ${detail.resume_command}`))}><ClipboardCopy /><span className="btn-label">Copy resume</span></button>}
         <Popover trigger={({ toggle, open }) => <button type="button" className="icon-button" aria-label="More" aria-expanded={open} onClick={toggle}><MoreHorizontal /></button>}>
           {(close) => <>
+            <div className="menu-heading">View</div>
+            <button type="button" className="menu-item" onClick={() => { close(); updateSettings({ showThinking: !settings.showThinking }); }}><Brain /><span className="menu-item-main">{settings.showThinking ? "Hide thinking" : "Show thinking"}</span></button>
+            <button type="button" className="menu-item" onClick={() => { close(); updateSettings({ expandWork: !settings.expandWork }); }}>{settings.expandWork ? <ListCollapse /> : <ListTree />}<span className="menu-item-main">{settings.expandWork ? "Fold tool calls" : "Unfold tool calls"}</span></button>
+            <div className="menu-sep" />
             <div className="menu-heading">Export</div>
             <a className="menu-item" href={api.exportUrl(sessionKey, { tools: true, thinking: false })} download onClick={close}><Download /><span className="menu-item-main">Markdown, with tool calls</span></a>
             <a className="menu-item" href={api.exportUrl(sessionKey, { tools: false, thinking: false })} download onClick={close}><Download /><span className="menu-item-main">Markdown, conversation only</span></a>

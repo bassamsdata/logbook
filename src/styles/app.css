@@ -551,6 +551,16 @@
 .settings { width: min(720px, calc(100vw - 2 * var(--space-4))); }
 .settings .modal-body { max-height: min(78vh, 760px); overflow-y: auto; }
 .settings-section { margin-bottom: var(--space-5); }
+.settings-section h3 { display: flex; align-items: center; gap: var(--space-2); }
+.settings-h3-icon { width: 16px; height: 16px; color: var(--text-dim); }
+.settings-section code { font-family: var(--font-mono); font-size: var(--fs-xs); }
+.phone-share { display: flex; align-items: flex-start; gap: var(--space-4); font-size: var(--fs-sm); }
+.phone-share p { margin: 0 0 var(--space-2); }
+.phone-share .hint { color: var(--text-dim); font-size: var(--fs-xs); }
+.phone-share a { overflow-wrap: anywhere; }
+.phone-qr { flex: none; width: 168px; padding: 0; border-radius: var(--radius-md); overflow: hidden; background: #fff; }
+.phone-qr svg { display: block; width: 100%; height: auto; }
+@media (max-width: 520px) { .phone-share { flex-direction: column; } }
 .settings-section h3 { margin: 0 0 var(--space-2); color: var(--text-strong); font-size: var(--fs-md); font-weight: var(--fw-semibold); }
 .settings-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--control-h); margin-bottom: var(--space-2); font-size: var(--fs-sm); }
 .settings-row .hint { display: block; color: var(--text-dim); font-size: var(--fs-xs); }
@@ -624,11 +634,33 @@
 
 /* ---------- narrow screens ---------- */
 
+/* a phone or a narrow window: two screens, the list and the open session, with Back between them */
+.session-back { display: none; }
 @media (max-width: 800px) {
   .app { grid-template-columns: 1fr; }
-  .app .sidebar { position: fixed; inset: 0 auto 0 0; width: min(92vw, 380px); z-index: 20; box-shadow: var(--shadow-drawer); }
-  .app.sidebar-hidden .sidebar { visibility: hidden; }
-  .session-actions .btn-label { display: none; }
+  .app .sidebar { border-right: 0; }
+  .app.has-session .sidebar,
+  .app:not(.has-session) .main { display: none; }
+  .sidebar-resize, .sidebar-show, .search-kbd { display: none; }
+  .session-back { display: inline-flex; margin-left: calc(-1 * var(--space-2)); }
+  .session-head { gap: var(--space-2); padding-left: var(--space-2); }
+}
+/* the view toggles are in the ⋯ menu too: on a small screen the header keeps Resume and the menu */
+@container session (max-width: 560px) {
+  .session-toggle { display: none; }
+  /* back · title · actions on one row, the session's details on the full width below */
+  .session-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--space-1); row-gap: 2px; align-items: center; }
+  .session-head-main { display: contents; }
+  .session-back { grid-area: 1 / 1; }
+  .session-title { grid-area: 1 / 2; font-size: var(--fs-md); }
+  .session-actions { grid-area: 1 / 3; }
+  .session-meta { grid-area: 2 / 1 / 3 / 4; margin-top: 0; }
+}
+
+/* an installed app on a phone draws under the status bar and the gesture bar */
+.app {
+  height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
 .spin-inline { margin-left: var(--space-1); animation: spin 1.2s linear infinite; }

@@ -22,6 +22,8 @@ anything to a model. When you want to carry on with a session, Resume opens it i
   session's folder, through your own shell so aliases work. Without Rex, it copies the command.
 - **Export.** Markdown, or a standalone HTML page that opens anywhere: with or without the tool
   calls.
+- **On your phone.** The list and the open session become two screens with Back between them;
+  share it on your own tailnet with `logbook phone` and add it to the home screen as an app.
 - **Themes.** Light, dark or system, with 25 themes (14 dark, 11 light), two densities and four chat widths.
 
 ## Install
@@ -45,6 +47,8 @@ logbook status           # is it running, how many sessions, which profiles
 logbook reindex          # read the profiles again
 logbook stop             # stop the background server
 logbook serve            # run the server in this terminal instead
+logbook phone            # share it with your own devices on your tailnet, with a QR code
+logbook phone off        # stop sharing it
 logbook url 29b48fa5     # print the address rather than open it
 ```
 
@@ -54,6 +58,26 @@ elsewhere it opens in your default browser.
 
 Keys in the page: `/` or `⌘K` search, `j` / `k` next and previous session, `[` hide the
 sidebar, `,` settings.
+
+## On your phone
+
+Logbook reaches your phone through [Tailscale](https://tailscale.com/download), as Ovis does
+without an account. Install Tailscale on the computer and the phone and sign both in to the same
+account, then run:
+
+```sh
+logbook phone
+```
+
+It shares Logbook with `tailscale serve` at `https://<this computer>.<your tailnet>.ts.net:7420/`
+and prints a QR code to scan (Settings → On your phone shows it too). The address works only on
+devices in your tailnet, over HTTPS, and the server lets a request in only when Tailscale says it
+comes from the account this computer is signed in to: a device someone shared into your tailnet
+is refused. In the phone's browser, **Add to Home screen** (Android) or **Share → Add to Home
+Screen** (iPhone) makes it an app.
+
+Resume works from the phone too: the new Rex tab opens on the computer. `logbook phone off` stops
+sharing; the setting stays in Tailscale across restarts until then.
 
 ## Profiles
 
@@ -82,7 +106,8 @@ The search index lives in `~/.cache/logbook/`, with the background server's log 
 
 ## Privacy and safety
 
-- The server listens on `127.0.0.1` only, and the session files are only ever read.
+- The server listens on `127.0.0.1` only, and the session files are only ever read. With
+  `logbook phone`, Tailscale forwards requests from your own devices to it; nothing else can.
 - The API answers only this machine's own pages and tools. A request from another website is
   refused, so a page you visit can't read your transcripts or change a profile's resume command.
   Neither can a site whose name points at your machine (DNS rebinding).

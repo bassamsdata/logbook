@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import { Monitor, Moon, Sun, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Monitor, Moon, Smartphone, Sun, X } from "lucide-react";
+import { renderSVG } from "uqr";
 import { api, type ProfileInfo } from "../lib/api.ts";
 import { updateSettings, useSettings } from "../lib/settings.ts";
 import { THEMES, type ThemeRow } from "../lib/themes.ts";
@@ -49,6 +50,7 @@ export function SettingsDialog({ profiles, onClose, onProfilesChanged }: { profi
           <Toggle label="Show thinking" hint="The model's reasoning, folded inside the work blocks" value={settings.showThinking} onChange={(showThinking) => updateSettings({ showThinking })} />
           <Toggle label="Unfold tool calls" hint="Open every “Worked for …” block by default" value={settings.expandWork} onChange={(expandWork) => updateSettings({ expandWork })} />
         </section>
+        <PhoneSection />
         <section className="settings-section">
           <h3>Profiles</h3>
           <p className="settings-row"><span className="hint">Found from your agents' default folders and from aliases or scripts that set CLAUDE_CONFIG_DIR, CODEX_HOME or PI_CODING_AGENT_DIR. Changes are saved to ~/.config/logbook/config.json, where you can also add profiles.</span></p>
@@ -117,4 +119,28 @@ function ProfileCard({ profile, onSaved }: { profile: ProfileInfo; onSaved: () =
       </span></>}
     </div>
   </div>;
+}
+
+/** How to open Logbook on a phone: the tailnet address and its QR code once `logbook phone` shares it. */
+function PhoneSection() {
+  const [phone, setPhone] = useState<{ available: boolean; serving: boolean; url: string | null } | null>(null);
+  useEffect(() => { api.phone().then(setPhone, () => setPhone({ available: false, serving: false, url: null })); }, []);
+  const onPhone = location.hostname.endsWith(".ts.net");
+  const qr = useMemo(() => phone?.serving && phone.url && !onPhone ? renderSVG(phone.url, { border: 2, pixelSize: 6, whiteColor: "#ffffff", blackColor: "#000000" }) : null, [phone, onPhone]);
+  return <section className="settings-section">
+    <h3><Smartphone className="settings-h3-icon" aria-hidden="true" />On your phone</h3>
+    {phone === null ? <p className="settings-row"><span className="hint">Checking Tailscale…</span></p>
+      : onPhone ? <p className="settings-row"><span className="hint">You're on the tailnet address now. Add this page to your home screen to keep it as an app.</span></p>
+      : phone.serving && phone.url ? <div className="phone-share">
+        {qr && <div className="phone-qr" dangerouslySetInnerHTML={{ __html: qr }} />}
+        <div>
+          <p>Scan this with your phone's camera, with Tailscale on and signed in to the same account.</p>
+          <p><a href={phone.url} target="_blank" rel="noreferrer" className="mono">{phone.url}</a></p>
+          <p className="hint">Only your own devices on your tailnet can open it, over HTTPS. Add it to the home screen to use it as an app. To stop sharing, run <code>logbook phone off</code>.</p>
+        </div>
+      </div>
+      : <p className="settings-row"><span className="hint">{phone.available
+        ? <>Run <code>logbook phone</code> in a terminal to share Logbook with your own devices on your tailnet; a QR code to scan shows here and in the terminal.</>
+        : <>Logbook reaches your phone through <a href="https://tailscale.com/download" target="_blank" rel="noreferrer">Tailscale</a>. Install it on this computer and your phone, sign both in to the same account, then run <code>logbook phone</code>.</>}</span></p>}
+  </section>;
 }

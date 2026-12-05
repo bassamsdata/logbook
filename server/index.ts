@@ -11,6 +11,7 @@ import { Index, keyOf, type StoredSession } from "./indexer.ts";
 import { loadConfig, resolveProfiles, resumeCommand, saveConfig } from "./profiles.ts";
 import { resumeInRex, rexTargets } from "./rex.ts";
 import { SOURCES } from "./sources/index.ts";
+import { currentTailnet, fromOwnTailnet, phoneUrl, servingPhone, watchTailnet } from "./tailscale.ts";
 import type { ParsedSession } from "./sources/types.ts";
 import { HOME, OUTPUT_PREVIEW, record, str } from "./util.ts";
 
@@ -135,12 +136,13 @@ function groupedSearch(query: string, agent: string | null, profile: string | nu
  * Only this machine's own pages and tools may use the API. A page on another site can still send
  * requests to 127.0.0.1 (a form post needs no permission), and one could rewrite a profile's resume
  * command and then run it; a site whose name points at 127.0.0.1 (DNS rebinding) could read every
- * transcript. So the Host must be a loopback name, and a request the browser marks as coming from
- * another site is refused. Tools such as curl and the logbook CLI send no Sec-Fetch-Site.
+ * transcript. So the Host must be a loopback name, or this machine's tailnet name on a request
+ * Tailscale Serve brought from the owner's own device (`logbook phone`), and a request the browser
+ * marks as coming from another site is refused. Tools such as curl and the CLI send no Sec-Fetch-Site.
  */
 function trusted(request: Request): boolean {
   const host = request.headers.get("host") ?? "";
-  if (!/^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(host)) return false;
+  if (!/^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(host) && !fromOwnTailnet(request)) return false;
   const site = request.headers.get("sec-fetch-site");
   if (site !== null && site !== "same-origin" && site !== "none") return false;
   const origin = request.headers.get("origin");
@@ -156,6 +158,11 @@ async function api(request: Request, url: URL): Promise<Response> {
   const param = (name: string): string | null => url.searchParams.get(name);
 
   if (path === "/api/status") return json({ ...index.status, home: HOME });
+  if (path === "/api/phone") {
+    const tailnet = currentTailnet();
+    if (tailnet === null) return json({ available: false, serving: false, url: null });
+    return json({ available: true, serving: await servingPhone(port), url: phoneUrl(tailnet, port) });
+  }
   if (path === "/api/profiles" && request.method === "GET") {
     const counts = new Map<string, number>();
     for (const session of index.list()) counts.set(session.profile, (counts.get(session.profile) ?? 0) + 1);
@@ -279,6 +286,7 @@ const server = Bun.serve({
 console.log(`Logbook on http://127.0.0.1:${server.port}`);
 console.log(`Profiles: ${profiles.filter((p) => p.enabled).map((p) => `${p.id} (${p.command})`).join(", ")}`);
 watchProfiles();
+watchTailnet();
 scheduleSync(0);
 setInterval(() => scheduleSync(0), 120_000);
 // a keepalive comment so proxies and browsers keep the event stream open

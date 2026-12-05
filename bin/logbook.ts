@@ -5,12 +5,15 @@
  *   logbook                     open Logbook
  *   logbook <session id>        open that session (a full id, a key, or the first 6+ characters)
  *   logbook <words…>            open Logbook searching for the words
+ *   logbook phone [off]         open it on your phone, through Tailscale
  *   logbook status | stop | reindex | serve | url
  */
 import { spawn, spawnSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { renderUnicodeCompact } from "uqr";
 import { CACHE_DIR, loadConfig } from "../server/profiles.ts";
+import { phoneUrl, readTailnet, servingPhone, startServe, stopServe, tailscaleBinary } from "../server/tailscale.ts";
 
 const ROOT = resolve(import.meta.dir, "..");
 const PORT = Number(process.env.LOGBOOK_PORT ?? loadConfig().port);
@@ -28,6 +31,9 @@ Usage:
   logbook stop              stop the background server
   logbook reindex           read the profiles again and update the index
   logbook serve             run the server in this terminal (Ctrl-C stops it)
+  logbook phone             reach Logbook from your phone: shares it on your own tailnet
+                            (Tailscale Serve, HTTPS, your devices only) and shows a QR code
+  logbook phone off         stop sharing it on the tailnet
   logbook url [<id|words>]  print the page's address instead of opening it
 
 Options:
@@ -154,6 +160,8 @@ async function main(): Promise<void> {
       const pid = serverPid();
       console.log(`Running at ${BASE}${pid !== null ? ` (pid ${pid})` : ""}.`);
       console.log(now.indexing ? `Indexing: ${now.done} of ${now.total} changed sessions read.` : `${now.sessions} sessions indexed${now.last_indexed_at ? `, last at ${new Date(now.last_indexed_at).toLocaleTimeString()}` : ""}.`);
+      const phone = await get<{ available: boolean; serving: boolean; url: string | null }>("/api/phone", 5000);
+      if (phone?.serving) console.log(`On your phone: ${phone.url} (your tailnet only).`);
       const profiles = await get<{ id: string; enabled: boolean; sessions: number }[]>("/api/profiles") ?? [];
       if (profiles.length > 0) console.log(`Profiles: ${profiles.filter((p) => p.enabled).map((p) => `${p.id} ${p.sessions}`).join(", ")}`);
       return;
@@ -164,6 +172,27 @@ async function main(): Promise<void> {
       process.kill(pid, "SIGTERM");
       rmSync(PID_FILE, { force: true });
       console.log(`Stopped (pid ${pid}).`);
+      return;
+    }
+    case "phone": {
+      if (tailscaleBinary() === null) { console.error("Tailscale isn't installed. Install it on this computer and your phone, sign both in to the same account, and try again."); process.exit(1); }
+      const tailnet = await readTailnet();
+      if (tailnet === null) { console.error("Tailscale isn't running or signed in on this computer."); process.exit(1); }
+      if (more[0] === "off") {
+        const stopped = await stopServe(PORT);
+        console.log(stopped.ok ? "Logbook is no longer shared on your tailnet." : `Tailscale refused: ${stopped.message}`);
+        return;
+      }
+      await ensureServer();
+      if (!await servingPhone(PORT)) {
+        const started = await startServe(PORT);
+        if (!started.ok) { console.error(`Tailscale refused: ${started.message}`); process.exit(1); }
+      }
+      const url = phoneUrl(tailnet, PORT);
+      console.log(`\n${renderUnicodeCompact(url, { border: 2 })}\n`);
+      console.log(`Open ${url} on your phone (scan the code), with Tailscale on and signed in as ${tailnet.owner ?? "you"}.`);
+      console.log("Only your own devices on this tailnet can open it. To stop sharing: logbook phone off");
+      console.log("On the phone, Add to Home screen (Android) or Share → Add to Home Screen (iPhone) makes it an app.");
       return;
     }
     case "reindex": {
