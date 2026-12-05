@@ -1,0 +1,27 @@
+/* Ported from Ovis (src/components/HighlightedCode.css, MIT, © devswha). */
+.hl-code {
+  --hl-gutter: calc(var(--hl-digits, 5) * 1ch + var(--space-3));
+  margin: 0;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-base);
+  white-space: pre;
+}
+
+
+/* highlight.js's classes on the same syntax tokens */
+.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-built_in, .hljs-doctag, .hljs-section { color: var(--syntax-keyword); }
+.hljs-string, .hljs-regexp, .hljs-template-string, .hljs-char, .hljs-symbol, .hljs-link { color: var(--syntax-string); }
+.hljs-number { color: var(--syntax-number); }
+.hljs-comment, .hljs-quote { color: var(--syntax-comment); font-style: italic; }
+.hljs-title.function_, .hljs-title, .hljs-function .hljs-title { color: var(--syntax-function); }
+.hljs-type, .hljs-title.class_, .hljs-class .hljs-title, .hljs-selector-class, .hljs-selector-id { color: var(--syntax-type); }
+.hljs-variable, .hljs-template-variable, .hljs-attr, .hljs-attribute, .hljs-property, .hljs-params { color: var(--syntax-variable); }
+.hljs-meta, .hljs-tag, .hljs-name, .hljs-subst, .hljs-bullet { color: var(--syntax-meta); }
+.hljs-addition { color: var(--syntax-inserted); }
+.hljs-deletion { color: var(--syntax-deleted); }
+.hljs-emphasis { font-style: italic; }
+.hljs-strong { font-weight: var(--fw-bold); }
+
+.chat-diff-hunk { color: var(--syntax-meta); }

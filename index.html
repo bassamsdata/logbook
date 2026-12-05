@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Logbook</title>
+    <link rel="icon" href="/favicon.svg" />
+    <script>
+      // first frame in the saved theme, before React loads (as Ovis's theme-bootstrap does)
+      try {
+        const s = JSON.parse(localStorage.getItem("logbook.settings") || "{}");
+        const mode = s.mode === "light" || s.mode === "dark" ? s.mode : (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+        document.documentElement.dataset.theme = mode;
+        document.documentElement.dataset.palette = (mode === "dark" ? s.darkTheme : s.lightTheme) || "codex";
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
