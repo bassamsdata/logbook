@@ -3,23 +3,26 @@
  * they change, and serves the API and the built web app on 127.0.0.1 only.
  */
 import { existsSync, statSync, watch, type FSWatcher } from "node:fs";
-import { extname, join, resolve } from "node:path";
-import type { ConversationTurn, Profile, SessionDetail, SessionSummary } from "../shared/types.ts";
+import { extname } from "node:path";
+import pkg from "../package.json";
+import type { AgentKind, ConversationTurn, Profile, SessionDetail, SessionSummary } from "../shared/types.ts";
 import { toMarkdown } from "./export.ts";
 import { toHtml } from "./exportHtml.ts";
+import { AGENTS } from "./harnesses.ts";
 import { Index, keyOf, type StoredSession } from "./indexer.ts";
-import { loadConfig, resolveProfiles, resumeCommand, saveConfig } from "./profiles.ts";
+import { addProfile, changeProfile, checkHome, forgetProfile, loadConfig, resolveProfiles, resumeCommand, saveConfig, type Config } from "./profiles.ts";
 import { resumeInRex, rexTargets } from "./rex.ts";
 import { SOURCES } from "./sources/index.ts";
 import { currentTailnet, fromOwnTailnet, phoneUrl, servingPhone, watchTailnet } from "./tailscale.ts";
 import type { ParsedSession } from "./sources/types.ts";
+import { resumeInTerminal, terminalApps } from "./terminals.ts";
 import { HOME, OUTPUT_PREVIEW, record, str } from "./util.ts";
+import { webFile } from "./web.ts";
 
 const config = loadConfig();
 let profiles: Profile[] = resolveProfiles(config);
 const index = new Index();
 const port = Number(process.env.LOGBOOK_PORT ?? config.port);
-const DIST = resolve(import.meta.dir, "..", "dist");
 
 // ---------- parsed sessions, kept for the few being read ----------
 
@@ -96,6 +99,26 @@ function watchProfiles(): void {
   }
 }
 
+/** Looks for profiles again (a new account, an edited alias or config); the page hears when they differ. */
+function refreshProfiles(): void {
+  Object.assign(config, loadConfig());
+  const found = resolveProfiles(config);
+  if (JSON.stringify(found) === JSON.stringify(profiles)) return;
+  profiles = found;
+  cache.clear();
+  watchProfiles();
+  broadcast("profiles", {});
+}
+
+/** Keeps a change to the config, and shows what it does. */
+function editConfig(change: (config: Config) => void): void {
+  const fresh = loadConfig();
+  change(fresh);
+  saveConfig(fresh);
+  refreshProfiles();
+  scheduleSync(0);
+}
+
 // ---------- HTTP ----------
 
 const json = (data: unknown, status = 200): Response => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
@@ -157,7 +180,7 @@ async function api(request: Request, url: URL): Promise<Response> {
   const path = url.pathname;
   const param = (name: string): string | null => url.searchParams.get(name);
 
-  if (path === "/api/status") return json({ ...index.status, home: HOME });
+  if (path === "/api/status") return json({ ...index.status, home: HOME, version: pkg.version });
   if (path === "/api/phone") {
     const tailnet = currentTailnet();
     if (tailnet === null) return json({ available: false, serving: false, url: null });
@@ -168,19 +191,31 @@ async function api(request: Request, url: URL): Promise<Response> {
     for (const session of index.list()) counts.set(session.profile, (counts.get(session.profile) ?? 0) + 1);
     return json(profiles.map((profile) => ({ ...profile, sessions: counts.get(profile.id) ?? 0 })));
   }
-  if (path === "/api/profiles" && request.method === "POST") {
+  if (path.startsWith("/api/profiles") && request.method === "POST") {
     const body = record(await request.json().catch(() => ({})));
-    const id = str(body.id);
-    if (id === undefined) return fail("Missing profile id");
-    const fresh = loadConfig();
-    const entry = fresh.profiles.find((p) => p.id === id) ?? (() => { const created: Record<string, unknown> = { id }; fresh.profiles.push(created); return created; })() as Record<string, unknown>;
-    for (const field of ["label", "command", "resume", "home", "agent"] as const) if (typeof body[field] === "string") entry[field] = body[field];
-    if (typeof body.enabled === "boolean") fresh.disabled = body.enabled ? fresh.disabled.filter((d) => d !== id) : [...new Set([...fresh.disabled, id])];
-    saveConfig(fresh);
-    Object.assign(config, fresh);
-    profiles = resolveProfiles(config);
-    watchProfiles();
-    scheduleSync(0);
+    if (path === "/api/profiles/check" || path === "/api/profiles/add") {
+      const agent = AGENTS.find((known) => known === body.agent) as AgentKind | undefined;
+      if (agent === undefined) return fail("Choose the agent first.");
+      const check = checkHome(agent, str(body.home) ?? "", profiles);
+      if (path === "/api/profiles/check") {
+        if (!check.ok) return json(check);
+        const sessions = SOURCES[agent].list({ id: "", agent, label: "", home: check.home, command: "", commands: [], resume: "", source: "added", enabled: true });
+        return json({ ...check, sessions: sessions.filter((unit) => unit.parentId === undefined).length });
+      }
+      if (!check.ok) return fail(check.reason);
+      const text = (field: string): string | undefined => str(body[field])?.trim() || undefined;
+      let id = "";
+      editConfig((fresh) => { id = addProfile(fresh, { agent, home: check.home, label: text("label"), command: text("command") ?? check.command, resume: text("resume") }, profiles); });
+      return json({ ok: true, id });
+    }
+    const profile = profiles.find((known) => known.id === body.id);
+    if (profile === undefined) return fail("No such profile", 404);
+    if (path === "/api/profiles/forget") {
+      editConfig((fresh) => forgetProfile(fresh, profile));
+      return json({ ok: true });
+    }
+    if (path !== "/api/profiles") return fail("Not found", 404);
+    editConfig((fresh) => changeProfile(fresh, profile, { label: str(body.label), command: str(body.command), resume: str(body.resume), enabled: typeof body.enabled === "boolean" ? body.enabled : undefined }));
     return json({ ok: true });
   }
   if (path === "/api/sessions") return json(index.list());
@@ -224,19 +259,23 @@ async function api(request: Request, url: URL): Promise<Response> {
     const markdown = toMarkdown(stored, parsed.turns, options);
     return new Response(markdown, { headers: { "content-type": "text/markdown; charset=utf-8", "content-disposition": `attachment; filename="${base}.md"` } });
   }
-  if (path === "/api/rex") return json(await rexTargets());
+  if (path === "/api/resume-targets") return json({ rex: await rexTargets(), terminals: terminalApps() });
   if (path === "/api/resume" && request.method === "POST") {
     const body = record(await request.json().catch(() => ({})));
     const stored = index.get(str(body.key) ?? "");
     if (stored === null) return fail("No such session", 404);
     const command = resumeLine(stored);
+    const target = str(body.target) ?? "new";
+    if (target.startsWith("app:")) {
+      const opened = await resumeInTerminal(target.slice(4), stored.cwd ?? HOME, command);
+      return json(opened, opened.ok ? 200 : 502);
+    }
     const label = `${stored.agent === "claude" ? "✳" : stored.agent === "codex" ? "◎" : "›"} ${stored.title}`.slice(0, 40);
-    const result = await resumeInRex({ target: str(body.target) ?? "new", label, cwd: stored.cwd ?? process.env.HOME ?? "/", command, activate: config.rex.activate_app });
+    const result = await resumeInRex({ target, label, cwd: stored.cwd ?? HOME, command, activate: config.rex.activate_app });
     return json(result, result.ok ? 200 : 502);
   }
   if (path === "/api/reindex" && request.method === "POST") {
-    profiles = resolveProfiles(loadConfig());
-    watchProfiles();
+    refreshProfiles();
     scheduleSync(0);
     return json({ ok: true });
   }
@@ -258,16 +297,6 @@ async function api(request: Request, url: URL): Promise<Response> {
   return fail("Not found", 404);
 }
 
-function staticFile(url: URL): Response {
-  if (!existsSync(DIST)) return new Response("Logbook's web app is not built yet: run `bun run build`, or use `bun run dev` while developing.", { status: 503 });
-  const wanted = resolve(DIST, `.${decodeURIComponent(url.pathname)}`);
-  if (wanted.startsWith(DIST) && existsSync(wanted) && statSync(wanted).isFile()) {
-    const immutable = wanted.includes(`${DIST}/assets/`);
-    return new Response(Bun.file(wanted), { headers: immutable ? { "cache-control": "public, max-age=31536000, immutable" } : {} });
-  }
-  return new Response(Bun.file(join(DIST, "index.html")));
-}
-
 const server = Bun.serve({
   hostname: "127.0.0.1",
   port,
@@ -275,7 +304,7 @@ const server = Bun.serve({
   async fetch(request) {
     const url = new URL(request.url);
     try {
-      return url.pathname.startsWith("/api/") ? await api(request, url) : staticFile(url);
+      return url.pathname.startsWith("/api/") ? await api(request, url) : webFile(url.pathname);
     } catch (error) {
       console.error(error);
       return fail(error instanceof Error ? error.message : String(error), 500);
@@ -288,7 +317,7 @@ console.log(`Profiles: ${profiles.filter((p) => p.enabled).map((p) => `${p.id} (
 watchProfiles();
 watchTailnet();
 scheduleSync(0);
-setInterval(() => scheduleSync(0), 120_000);
+setInterval(() => { refreshProfiles(); scheduleSync(0); }, 120_000);
 // a keepalive comment so proxies and browsers keep the event stream open
 setInterval(() => broadcast("ping", Date.now()), 25_000);
 

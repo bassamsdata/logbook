@@ -9,7 +9,7 @@ import type { ConversationPart, ConversationTurn, SessionDetail, TaskResult, Too
 import { api } from "../lib/api.ts";
 import { clockTime, copyText, duration, fullTime } from "../lib/format.ts";
 import { diffHtml } from "../lib/markdown.ts";
-import { toolDisplayName, toolVerb, turnSegments, workFailed, workSummary, type TextPart } from "../lib/workBlocks.ts";
+import { answerText, finalMessage, toolDisplayName, toolVerb, turnSegments, workFailed, workSummary, type TextPart } from "../lib/workBlocks.ts";
 import { Markdown } from "./Markdown.tsx";
 
 interface TranscriptProps {
@@ -114,18 +114,27 @@ function AgentTurn({ turn, index, sessionKey, time, showThinking, expandWork }: 
   const visible = (parts: ConversationPart[]) => parts.filter((part) => showThinking || part.kind !== "thinking");
   const runs = segments.filter((segment) => segment.kind === "work");
   const head = runs.filter((run) => visible(run.parts).length > 0).at(-1);
-  const answer = segments.flatMap((segment) => segment.kind === "answer" ? segment.parts : []);
-  const answerText = answer.filter((part) => part.failed !== true).map((part) => part.text).join("\n\n");
-  return <article className="chat-turn chat-turn-agent" data-turn={index}>
-    {segments.map((segment) => segment.kind === "work"
-      ? <WorkBlock key={`w${segment.start}`} parts={visible(segment.parts)} all={segment.parts} sessionKey={sessionKey} turnIndex={index} partOffset={segment.start} turnParts={turn.parts}
-          duration={segment === head ? duration(turn.ts, turn.end_ts) : null} defaultOpen={expandWork} />
-      : segment.parts.map((part, at) => part.failed
-        ? <p key={`f${segment.start + at}`} className="chat-failed-line"><CircleX aria-hidden="true" />{part.text}</p>
-        : <Markdown key={`a${segment.start + at}`} text={part.text} />))}
-    {answerText.length > 0 && <div className="chat-turn-meta chat-agent-meta">
-      <CopyButton text={answerText} label="Copy as Markdown"><span className="chat-meta-fmt">MD</span></CopyButton>
-      <CopyButton className="chat-meta-btn chat-meta-plain" text={() => plainText(answerText)} label="Copy as plain text"><span className="chat-meta-fmt">TXT</span><span className="chat-meta-word">Plain text</span></CopyButton>
+  const final = finalMessage(segments);
+  const finalText = final === null ? "" : answerText(final.segment.parts);
+  const wholeText = segments.flatMap((segment) => segment.kind === "answer" ? [answerText(segment.parts)] : []).filter(Boolean).join("\n\n");
+  // only a message that closes some work is set apart: a plain answer is the whole reply already
+  const marked = final !== null && final.ended && runs.some((run) => run.start < final.segment.start && run.parts.some((part) => part.kind !== "thinking"));
+  return <article className={`chat-turn chat-turn-agent${marked ? " has-final" : ""}`} data-turn={index}>
+    {segments.map((segment) => {
+      if (segment.kind === "work") {
+        return <WorkBlock key={`w${segment.start}`} parts={visible(segment.parts)} all={segment.parts} sessionKey={sessionKey} turnIndex={index} partOffset={segment.start} turnParts={turn.parts}
+          duration={segment === head ? duration(turn.ts, turn.end_ts) : null} defaultOpen={expandWork} />;
+      }
+      return <div key={`a${segment.start}`} className={segment === final?.segment ? "chat-answer is-final" : "chat-answer"}>
+        {segment.parts.map((part, at) => part.failed
+          ? <p key={at} className="chat-failed-line"><CircleX aria-hidden="true" />{part.text}</p>
+          : <Markdown key={at} text={part.text} />)}
+      </div>;
+    })}
+    {finalText.length > 0 && <div className="chat-turn-meta chat-agent-meta">
+      <CopyButton text={finalText} label="Copy this message as Markdown"><span className="chat-meta-fmt">MD</span></CopyButton>
+      <CopyButton className="chat-meta-btn chat-meta-plain" text={() => plainText(finalText)} label="Copy this message as plain text"><span className="chat-meta-fmt">TXT</span><span className="chat-meta-word">Plain text</span></CopyButton>
+      {wholeText !== finalText && <CopyButton className="chat-meta-btn chat-meta-plain" text={wholeText} label="Copy the whole reply, with the messages between its steps"><span className="chat-meta-fmt">ALL</span><span className="chat-meta-word">Whole reply</span></CopyButton>}
       {time}
     </div>}
   </article>;

@@ -2,40 +2,74 @@
 
 Read your Claude Code, Codex, Pi and OpenCode sessions as chats, without resuming them.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/session-dark.png">
+  <img alt="A Claude Code session in Logbook: the list of sessions on the left, and on the right the prompt, two folded work blocks and the agent's final message" src="docs/session-light.png">
+</picture>
+
+```sh
+brew install bassamsdata/tap/logbook
+logbook
+```
+
 Logbook reads the session files these agents already keep on your machine and shows each session
 as a conversation: your prompts, the agent's answers, and its tool calls folded into
 "Worked for 2m · 5 commands" blocks you can open. It never writes to those files and never sends
-anything to a model. When you want to carry on with a session, Resume opens it in a new
-[Rex](https://www.superlogical.com/rex) tab, or copies the command that resumes it.
+anything to a model. When you want to carry on with a session, Resume opens it in your terminal.
 
 ## What it does
 
 - **Every agent in one list.** Claude Code, Codex, Pi and OpenCode, including extra profiles such as
   a second Claude Code account (`claude-work`) or Codex pointed at another provider. Profiles are
-  found on their own; filter the list by profile, and group it by date or project.
+  found on their own, and you can add one yourself; filter the list by profile, and group it by date
+  or project.
 - **Search across everything.** Titles, and the full text of every conversation. A hit opens the
   session at that turn with your words highlighted.
 - **Chat view.** Markdown with highlighted code, tables and mermaid diagrams; edits as diffs; tool
   output, thinking, compactions, background-task results and subagent transcripts, inline.
+- **The final message stands out.** What the agent tells you at the end of a reply sits in a panel of
+  its own, with headings, bold and code each in their own color. Its copy buttons take that message
+  alone, as Markdown or plain text; **Whole reply** takes everything the agent wrote on the way too.
 - **Live.** A session that is still being written updates as you read it.
-- **Resume in Rex.** In a new Rex session or as a tab in one you pick (remembered), in the
-  session's folder, through your own shell so aliases work. Without Rex, it copies the command.
+- **Resume.** In Ghostty, iTerm, WezTerm, kitty, Alacritty or Terminal, or in a
+  [Rex](https://www.superlogical.com/rex) tab: in the session's folder, through your own shell so
+  aliases work. Logbook remembers which you picked, and can copy the command instead.
 - **Export.** Markdown, or a standalone HTML page that opens anywhere: with or without the tool
   calls.
 - **On your phone.** The list and the open session become two screens with Back between them;
   share it on your own tailnet with `logbook phone` and add it to the home screen as an app.
-- **Themes.** Light, dark or system, with 25 themes (14 dark, 11 light), two densities and four chat widths.
+- **Themes.** Light, dark or system, with 25 themes (14 dark, 11 light), two densities, four chat
+  widths, and text from 12 to 24 px.
 
 ## Install
 
-You need [Bun](https://bun.sh) (tested with 1.4). Logbook is made for macOS; Linux should work.
+Logbook is one file with everything inside, for macOS and Linux, on ARM and Intel. It is made and
+tested on macOS on Apple silicon; the other builds are less tried, so please
+[say](https://github.com/bassamsdata/logbook/issues) if one gives you trouble.
+
+With [Homebrew](https://brew.sh):
 
 ```sh
-git clone <this repository> ~/repos/logbook
-cd ~/repos/logbook
+brew install bassamsdata/tap/logbook
+```
+
+Without it, this puts the file in `~/.local/bin`, after checking its checksum:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/bassamsdata/logbook/main/install.sh | sh
+```
+
+From source, with [Bun](https://bun.sh) 1.4 or later:
+
+```sh
+git clone https://github.com/bassamsdata/logbook
+cd logbook
 bun install
 ln -s "$PWD/bin/logbook" ~/.local/bin/logbook   # any folder on your PATH
 ```
+
+`logbook` starts its server when you first open it. To have it always running, from login on:
+`brew services start logbook`.
 
 ## Use
 
@@ -50,14 +84,14 @@ logbook serve            # run the server in this terminal instead
 logbook phone            # share it with your own devices on your tailnet, with a QR code
 logbook phone off        # stop sharing it
 logbook url 29b48fa5     # print the address rather than open it
+logbook version          # which version this is
 ```
 
-The first run builds the web app, and builds it again whenever its source has changed. Inside a
-Rex terminal the page opens with `rex open`, so it reaches the computer you're sitting at;
+After an update, the next `logbook` replaces a server still running the old version. Inside a Rex terminal the page opens with `rex open`, so it reaches the computer you're sitting at;
 elsewhere it opens in your default browser.
 
 Keys in the page: `/` or `⌘K` search, `j` / `k` next and previous session, `[` hide the
-sidebar, `,` settings.
+sidebar, `,` settings, `+` / `-` text size and `0` back to the usual size.
 
 ## On your phone
 
@@ -81,10 +115,26 @@ sharing; the setting stays in Tailscale across restarts until then.
 
 ## Profiles
 
-Logbook looks for `~/.claude*`, `~/.codex*`, Pi's sessions and OpenCode's database, and names each
-profile after the alias or script in your shell setup that points `CLAUDE_CONFIG_DIR` or
-`CODEX_HOME` at it. You can rename a profile, change its command, or change how it resumes in
-Settings, or by hand in `~/.config/logbook/config.json`:
+A profile is one agent with one folder of its own. Logbook finds them from three places:
+
+| Agent | Usual folder | Moved by |
+| --- | --- | --- |
+| Claude Code | `~/.claude` | `CLAUDE_CONFIG_DIR` |
+| Codex | `~/.codex` | `CODEX_HOME` |
+| Pi | `~/.pi/agent` | `PI_CODING_AGENT_DIR`, `PI_CODING_AGENT_SESSION_DIR`, or `sessionDir` in its settings |
+| OpenCode | `~/.local/share/opencode` | `XDG_DATA_HOME`, `OPENCODE_DB` |
+
+1. the usual folder, and others named after it, such as `~/.claude-work`;
+2. the variables above, in the environment Logbook starts in;
+3. the aliases, functions and exports in your zsh, bash or fish setup, and the scripts in your own
+   `PATH` folders, that start an agent with one of those variables. This also tells Logbook which
+   command resumes the profile's sessions. The files are read as text and never run.
+
+It looks again every two minutes. If it misses one, add it in **Settings → Profiles**: pick the agent
+and give its folder, and Logbook says at once whether there are sessions in it. There you can also
+rename a profile, turn it off, or change the command that resumes it.
+
+It is all kept in `~/.config/logbook/config.json`, which you can edit by hand:
 
 ```json
 {
@@ -117,13 +167,21 @@ The search index lives in `~/.cache/logbook/`, with the background server's log 
 ## Develop
 
 ```sh
+bun run demo        # Logbook over invented sessions, away from your own, on 127.0.0.1:7431
 bun run server      # the API on 127.0.0.1:7420
 bun run dev         # the web app with hot reload on localhost:5173, using that API
 bun run typecheck
+bun test
 bun run build       # the web app into dist/, which the server serves
+bun run compile     # the single file, for this computer, to build/logbook
+bun run release     # the single file for every platform and the Homebrew formula, to build/release
 ```
 
-`server/sources/` has one reader per agent; `server/indexer.ts` keeps the SQLite full-text index;
+`bun run release --publish` also makes the GitHub release and updates the Homebrew tap. It wants a
+new version in `package.json`, and the commit to be on `main` already.
+
+`server/harnesses.ts` holds what Logbook knows about each agent: its command, its folders and the
+variables that move them. `server/sources/` has one reader per agent; `server/indexer.ts` keeps the SQLite full-text index;
 `src/` is the React app.
 
 ## Credits
@@ -137,6 +195,10 @@ Bundled fonts, under the SIL Open Font License 1.1:
 [Pretendard](https://github.com/orioncactus/pretendard) © Kil Hyung-jin
 (`licenses/OFL-Pretendard.txt`) and [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono)
 © The JetBrains Mono Project Authors (`licenses/OFL-JetBrainsMono.txt`).
+
+The single file also contains [Bun](https://bun.sh), under
+[its own licenses](https://bun.sh/docs/project/licensing), and the npm packages whose licenses are in
+`licenses/packages.md` of each release.
 
 ## License
 

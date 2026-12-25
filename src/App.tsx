@@ -3,10 +3,10 @@ import { PanelLeft } from "lucide-react";
 import type { IndexStatus, SessionSummary } from "../shared/types.ts";
 import { AgentMark } from "./components/AgentMark.tsx";
 import { SessionView } from "./components/SessionView.tsx";
-import { SettingsDialog } from "./components/SettingsDialog.tsx";
+import { SettingsDialog, type SettingsTab } from "./components/SettingsDialog.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
 import { api, type ProfileInfo, type SearchGroup } from "./lib/api.ts";
-import { updateSettings, useSettings } from "./lib/settings.ts";
+import { stepTextSize, updateSettings, useSettings } from "./lib/settings.ts";
 import { toast, useToasts } from "./lib/toast.ts";
 
 interface Route { key: string | null; turn: number | null }
@@ -40,7 +40,7 @@ export function App() {
   const [query, setQuery] = useState(() => new URLSearchParams(location.search).get("q") ?? "");
   const [results, setResults] = useState<SearchGroup[] | null>(null);
   const [searching, setSearching] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState<SettingsTab | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [liveTick, setLiveTick] = useState(0);
   const narrow = useNarrow();
@@ -84,6 +84,7 @@ export function App() {
       const open = routeRef.current.key;
       if (open !== null && keys.some((key) => key === open || key.startsWith(`${open}/`))) setLiveTick((t) => t + 1);
     });
+    events.addEventListener("profiles", loadProfiles);
     return () => { clearTimeout(refresh); events.close(); };
   }, [loadSessions, loadProfiles]);
 
@@ -146,7 +147,10 @@ export function App() {
         const next = list[Math.max(0, Math.min(list.length - 1, at + step))];
         if (next) { event.preventDefault(); open(next); }
       } else if (event.key === "[" && !matchMedia(NARROW).matches) setSidebarOpen((o) => !o);
-      else if (event.key === ",") setSettingsOpen(true);
+      else if (event.key === ",") setSettingsOpen((tab) => tab ?? "appearance");
+      else if (event.key === "+" || event.key === "=") stepTextSize(1);
+      else if (event.key === "-") stepTextSize(-1);
+      else if (event.key === "0") stepTextSize(0);
     };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
@@ -157,16 +161,16 @@ export function App() {
 
   return <div className={`app${sidebarOpen || narrow ? "" : " sidebar-hidden"}${route.key !== null ? " has-session" : ""}`}>
     <Sidebar ref={searchRef} sessions={sessions} profiles={profiles} status={status} current={route.key} query={query} onQuery={setQuery}
-      results={results} searching={searching} onOpen={open} onSettings={() => setSettingsOpen(true)} onReindex={reindex}
+      results={results} searching={searching} onOpen={open} onSettings={() => setSettingsOpen("appearance")} onReindex={reindex}
       filter={filter} onFilter={onFilter} onOrder={onOrder} />
     <SidebarResize />
     <main className="main">
       {!sidebarOpen && <button type="button" className="icon-button sidebar-show" title="Show the sidebar ([)" aria-label="Show the sidebar" onClick={() => setSidebarOpen(true)}><PanelLeft /></button>}
       {route.key === null
-        ? <Home sessions={sessions} profiles={profiles} status={status} onFilter={onFilter} onOpen={open} />
+        ? <Home sessions={sessions} profiles={profiles} status={status} onFilter={onFilter} onOpen={open} onAddProfile={() => setSettingsOpen("profiles")} />
         : <SessionView key={route.key} sessionKey={route.key} turn={route.turn} home={home} liveTick={liveTick} query={query} onBack={back} />}
     </main>
-    {settingsOpen && <SettingsDialog profiles={profiles} onClose={() => setSettingsOpen(false)} onProfilesChanged={() => { loadProfiles(); setTimeout(loadSessions, 800); }} />}
+    {settingsOpen !== null && <SettingsDialog profiles={profiles} home={home} tab={settingsOpen} onTab={setSettingsOpen} onClose={() => setSettingsOpen(null)} onProfilesChanged={() => { loadProfiles(); setTimeout(loadSessions, 800); }} />}
     <Toasts />
   </div>;
 }
@@ -186,12 +190,13 @@ function SidebarResize() {
     }} />;
 }
 
-function Home({ sessions, profiles, status, onFilter, onOpen }: { sessions: SessionSummary[]; profiles: ProfileInfo[]; status: IndexStatus | null; onFilter: (f: Set<string>) => void; onOpen: (key: string) => void }) {
+function Home({ sessions, profiles, status, onFilter, onOpen, onAddProfile }: { sessions: SessionSummary[]; profiles: ProfileInfo[]; status: IndexStatus | null; onFilter: (f: Set<string>) => void; onOpen: (key: string) => void; onAddProfile: () => void }) {
   const latest = sessions[0];
   return <div className="home">
     <div className="home-card">
       <h1>Logbook</h1>
-      <p>Every session from Claude Code, Codex, Pi and OpenCode, read straight from their files on this machine. Nothing is sent to a model: open one to read it, and resume it in Rex only when you mean to.</p>
+      <p>Every session from Claude Code, Codex, Pi and OpenCode, read straight from their files on this computer. Nothing is sent to a model: open one to read it, and resume it only when you mean to.</p>
+      {status !== null && profiles.length === 0 && <p>None of these agents has kept a session in its usual place yet. If yours keeps them somewhere else, <button type="button" className="link-button" onClick={onAddProfile}>add its folder</button>.</p>}
       <div className="home-stats">
         {profiles.filter((p) => p.enabled).map((p) => <button key={p.id} type="button" className="home-stat" title={p.home} onClick={() => onFilter(new Set([p.id]))}>
           <AgentMark agent={p.agent} size={22} /><span><strong>{p.sessions.toLocaleString()}</strong><span className="label">{p.label}</span></span>
@@ -203,7 +208,8 @@ function Home({ sessions, profiles, status, onFilter, onOpen }: { sessions: Sess
         <span className="kbd">/</span><span>Search every session (⌘K works too)</span>
         <span className="kbd">j</span><span>Next session · <span className="kbd">k</span> previous</span>
         <span className="kbd">[</span><span>Hide or show the sidebar</span>
-        <span className="kbd">,</span><span>Settings: themes, profiles</span>
+        <span className="kbd">+</span><span>Larger text · <span className="kbd">-</span> smaller · <span className="kbd">0</span> usual size</span>
+        <span className="kbd">,</span><span>Settings: themes, text, profiles</span>
       </div>
     </div>
   </div>;

@@ -1,11 +1,12 @@
 /**
- * Pi sessions: `<agent dir>/sessions/<cwd>/<time>_<id>.jsonl`, a tree of entries (`id`/`parentId`)
- * whose last leaf is the branch the session is on. Record handling follows Ovis's pi-family reader
+ * Pi sessions: `<agent dir>/sessions/<cwd>/<time>_<id>.jsonl` (straight in the folder when a setting
+ * moves it), a tree of entries (`id`/`parentId`) whose last leaf is the branch the session is on. Record handling follows Ovis's pi-family reader
  * (server/transcript-records.ts, MIT, © devswha).
  */
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { ConversationPart, ConversationTurn, ToolPart } from "../../shared/types.ts";
+import { piSessions } from "../harnesses.ts";
 import { fileStamp, isoOf, jsonLines, nonEmpty, record, str, stripAnsi, titleFrom, toolSummary, type Row } from "../util.ts";
 import { emptyMeta, type ParsedSession, type SessionUnit, type Source } from "./types.ts";
 
@@ -13,23 +14,25 @@ const FILE = /^(?:[\dTZ:.-]+_)?([0-9a-f-]{8,})\.jsonl$/i;
 
 export const piSource: Source = {
   agent: "pi",
-  watchRoots: (profile) => [join(profile.home, "sessions")],
+  watchRoots: (profile) => [piSessions(profile.home)],
   list(profile) {
-    const root = join(profile.home, "sessions");
+    const root = piSessions(profile.home);
     const units: SessionUnit[] = [];
-    let folders: string[];
-    try { folders = readdirSync(root); } catch { return units; }
-    for (const folder of folders) {
+    const add = (dir: string, name: string): void => {
+      const match = FILE.exec(name);
+      if (match === null) return;
+      const path = join(dir, name);
+      const stamp = fileStamp(path);
+      if (stamp === null || stamp.size === 0) return;
+      units.push({ id: match[1]!, path, version: `${stamp.mtimeMs}:${stamp.size}`, size: stamp.size });
+    };
+    let entries: string[];
+    try { entries = readdirSync(root); } catch { return units; }
+    for (const entry of entries) {
+      if (entry.endsWith(".jsonl")) { add(root, entry); continue; }
       let names: string[];
-      try { names = readdirSync(join(root, folder)); } catch { continue; }
-      for (const name of names) {
-        const match = FILE.exec(name);
-        if (match === null) continue;
-        const path = join(root, folder, name);
-        const stamp = fileStamp(path);
-        if (stamp === null || stamp.size === 0) continue;
-        units.push({ id: match[1]!, path, version: `${stamp.mtimeMs}:${stamp.size}`, size: stamp.size });
-      }
+      try { names = readdirSync(join(root, entry)); } catch { continue; }
+      for (const name of names) add(join(root, entry), name);
     }
     return units;
   },

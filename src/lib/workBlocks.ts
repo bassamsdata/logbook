@@ -27,6 +27,19 @@ export function turnSegments(parts: ConversationPart[]): TurnSegment[] {
   return segments;
 }
 
+/**
+ * The message a turn ends on: the summary the agent leaves once its work is done, not what it said
+ * between its steps. `ended` is false while work follows it (a turn still running, or stopped).
+ */
+export function finalMessage(segments: readonly TurnSegment[]): { segment: Extract<TurnSegment, { kind: "answer" }>; ended: boolean } | null {
+  const at = segments.findLastIndex((segment) => segment.kind === "answer" && segment.parts.some((part) => part.failed !== true));
+  const segment = segments[at];
+  if (segment?.kind !== "answer") return null;
+  return { segment, ended: segments.slice(at + 1).every((later) => later.parts.every((part) => part.kind === "thinking")) };
+}
+
+export const answerText = (parts: readonly TextPart[]): string => parts.filter((part) => part.failed !== true).map((part) => part.text).join("\n\n");
+
 type WorkCategory = "edit" | "read" | "command" | "search" | "agent" | "other";
 const LABEL: Record<WorkCategory, [string, string]> = {
   edit: ["edit", "edits"], read: ["file read", "file reads"], command: ["command", "commands"],

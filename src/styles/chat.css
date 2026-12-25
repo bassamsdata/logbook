@@ -622,12 +622,14 @@
 }
 
 [data-markdown-style="colorful"] .chat-turn-agent .markdown {
-  --markdown-heading: color-mix(in srgb, var(--syntax-function) 70%, var(--text-strong));
-  --markdown-subheading: color-mix(in srgb, var(--syntax-type) 70%, var(--text-strong));
+  --markdown-heading: color-mix(in srgb, var(--syntax-function) 80%, var(--text-strong));
+  --markdown-subheading: color-mix(in srgb, var(--syntax-function) 60%, var(--text-strong));
   --markdown-detail: color-mix(in srgb, var(--syntax-meta) 70%, var(--text-strong));
-  --markdown-strong: color-mix(in srgb, var(--syntax-variable) 70%, var(--text-strong));
+  /* not --syntax-variable, as in Ovis: most themes make that the body text's own color. Of the others,
+     this one stays apart from text, headings and code in nearly every theme, at 4.5:1 or more in all */
+  --markdown-strong: color-mix(in srgb, var(--syntax-number) 80%, var(--text-strong));
   --markdown-emphasis: color-mix(in srgb, var(--syntax-meta) 70%, var(--text-strong));
-  --markdown-inline-code: color-mix(in srgb, var(--syntax-keyword) 70%, var(--text-strong));
+  --markdown-inline-code: color-mix(in srgb, var(--syntax-keyword) 80%, var(--text-strong));
 }
 [data-markdown-style="colorful"] .chat-turn-agent .markdown :is(.markdown-h1, .markdown-h2) { color: var(--markdown-heading); }
 [data-markdown-style="colorful"] .chat-turn-agent .markdown :is(.markdown-h3, .markdown-h4) { color: var(--markdown-subheading); }

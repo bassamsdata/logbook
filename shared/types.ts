@@ -89,8 +89,10 @@ export interface Profile {
   command: string;
   /** template for resuming one session: {command}, {id}, {path} and {cwd} are filled in */
   resume: string;
-  /** where the profile came from */
-  source: "detected" | "config";
+  /** every command found that starts it, for choosing another */
+  commands: string[];
+  /** found by looking, found and then changed in the config, or added there by hand */
+  source: "found" | "changed" | "added";
   enabled: boolean;
 }
 
@@ -147,6 +149,8 @@ export interface IndexStatus {
   last_indexed_at: string | null;
   /** the user's home directory, for showing paths with ~ (GET /api/status only) */
   home?: string;
+  /** the running server's version (GET /api/status only) */
+  version?: string;
 }
 
 export interface RexTarget {
@@ -154,3 +158,8 @@ export interface RexTarget {
   sessions: { id: string; label: string }[];
   reason?: string;
 }
+
+export interface TerminalApp { id: string; name: string }
+
+/** Where a session can be resumed from the page: Rex, and the terminal apps on this computer. */
+export interface ResumeTargets { rex: RexTarget; terminals: TerminalApp[] }

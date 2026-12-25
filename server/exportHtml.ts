@@ -131,8 +131,8 @@ ${out.join("\n")}
 }
 
 const STYLE = `
-:root { color-scheme: light dark; --bg: #fff; --text: #1f2328; --dim: #656d76; --line: #d8dee4; --panel: #f6f8fa; --bubble: #eef4ff; --bubble-line: #c9dcff; --accent: #0969da; --add: #1a7f37; --del: #cf222e; --kw: #cf222e; --str: #0a3069; --num: #0550ae; --fn: #8250df; --com: #6e7781; }
-@media (prefers-color-scheme: dark) { :root { --bg: #16181d; --text: #e6e8eb; --dim: #8b929b; --line: #2d3139; --panel: #1e2128; --bubble: #1d2635; --bubble-line: #2c3b55; --accent: #6cb6ff; --add: #57ab5a; --del: #e5534b; --kw: #f47067; --str: #96d0ff; --num: #6cb6ff; --fn: #dcbdfb; --com: #768390; } }
+:root { color-scheme: light dark; --bg: #fff; --text: #1f2328; --dim: #656d76; --line: #d8dee4; --panel: #f6f8fa; --bubble: #eef4ff; --bubble-line: #c9dcff; --accent: #0969da; --strong: #7d4e00; --add: #1a7f37; --del: #cf222e; --kw: #cf222e; --str: #0a3069; --num: #0550ae; --fn: #8250df; --com: #6e7781; }
+@media (prefers-color-scheme: dark) { :root { --bg: #16181d; --text: #e6e8eb; --dim: #8b929b; --line: #2d3139; --panel: #1e2128; --bubble: #1d2635; --bubble-line: #2c3b55; --accent: #6cb6ff; --strong: #e8b86d; --add: #57ab5a; --del: #e5534b; --kw: #f47067; --str: #96d0ff; --num: #6cb6ff; --fn: #dcbdfb; --com: #768390; } }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; }
 main { max-width: 820px; margin: 0 auto; padding: 32px 20px 64px; }
@@ -150,6 +150,9 @@ a { color: var(--accent); }
 .agent { display: flex; flex-direction: column; gap: 10px; }
 .answer { overflow-wrap: anywhere; }
 .answer h1, .answer h2, .answer h3 { line-height: 1.3; margin: 1.2em 0 0.4em; }
+.answer :is(h1, h2, h3, h4) { color: var(--accent); }
+.answer strong { color: var(--strong); } .answer :is(h1, h2, h3, h4, a) strong { color: inherit; }
+.answer :not(pre) > code { color: var(--kw); }
 .answer h1 { font-size: 1.35rem; } .answer h2 { font-size: 1.2rem; } .answer h3 { font-size: 1.05rem; }
 table { border-collapse: collapse; display: block; overflow-x: auto; font-size: 0.9rem; }
 th, td { border: 1px solid var(--line); padding: 4px 10px; text-align: left; }

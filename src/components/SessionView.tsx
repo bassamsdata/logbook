@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowDownToLine, ArrowUpToLine, Bot, Brain, ChevronDown, ChevronLeft, ClipboardCopy, Download, FileText, Folder, GitBranch, Hash, ListCollapse, ListTree, MoreHorizontal, Play, Plus, SquareTerminal } from "lucide-react";
-import type { RexTarget, SessionDetail } from "../../shared/types.ts";
+import { ALargeSmall, ArrowDownToLine, ArrowUpToLine, Bot, Brain, ChevronDown, ChevronLeft, ClipboardCopy, Download, FileText, Folder, GitBranch, Hash, ListCollapse, ListTree, MoreHorizontal, Play, Plus, SquareTerminal } from "lucide-react";
+import type { ResumeTargets, SessionDetail } from "../../shared/types.ts";
 import { api } from "../lib/api.ts";
 import { copyText, fullTime, relativeTime, tildify } from "../lib/format.ts";
 import { updateSettings, useSettings } from "../lib/settings.ts";
 import { toast } from "../lib/toast.ts";
 import { AgentMark } from "./AgentMark.tsx";
 import { Popover } from "./Popover.tsx";
+import { TextSizeControl } from "./TextSizeControl.tsx";
 import { Transcript } from "./Transcript.tsx";
 
 const LIVE_MS = 3 * 60_000;
@@ -76,11 +77,12 @@ export function SessionView({ sessionKey, turn, home, liveTick, query, onBack }:
 
   useSearchHighlight(view, query, detail, limit);
 
-  const [rex, setRex] = useState<RexTarget | null>(null);
-  useEffect(() => { api.rex().then(setRex, () => setRex({ available: false, sessions: [], reason: "unreachable" })); }, []);
+  const [targets, setTargets] = useState<ResumeTargets | null>(null);
+  const loadTargets = useCallback(() => { api.resumeTargets().then(setTargets, () => setTargets({ rex: { available: false, sessions: [] }, terminals: [] })); }, []);
+  useEffect(loadTargets, [loadTargets]);
 
   const resume = useCallback(async (target: string) => {
-    updateSettings({ rexTarget: target });
+    updateSettings({ resumeTarget: target });
     try {
       const result = await api.resume(sessionKey, target);
       toast(result.message, !result.ok);
@@ -107,8 +109,9 @@ export function SessionView({ sessionKey, turn, home, liveTick, query, onBack }:
 
   const { session } = detail;
   const live = session.updated_at !== null && Date.now() - Date.parse(session.updated_at) < LIVE_MS;
-  const rexTarget = settings.rexTarget;
-  const rexLabel = rexTarget === "new" ? "a new Rex session" : `Rex · ${rex?.sessions.find((s) => s.id === rexTarget)?.label ?? rexTarget}`;
+  const { rex, terminals } = targets ?? { rex: { available: false, sessions: [] }, terminals: [] };
+  const target = resumeTarget(settings.resumeTarget, targets);
+  const targetName = target === null ? "" : target === "new" ? "a new Rex session" : target.startsWith("app:") ? terminals.find((app) => `app:${app.id}` === target)!.name : `Rex · ${rex.sessions.find((s) => s.id === target)!.label}`;
   const turns = limit >= detail.turns.length ? detail.turns : detail.turns.slice(0, limit);
 
   return <>
@@ -141,25 +144,32 @@ export function SessionView({ sessionKey, turn, home, liveTick, query, onBack }:
             </a>)}
           </>}
         </Popover>}
-        {rex?.available ? <Popover className="split-button" onOpen={() => { api.rex().then(setRex, () => undefined); }} trigger={({ toggle, open }) => <>
-          <button type="button" className="btn btn-primary split-main" title={`Resume in ${rexLabel}:\n${detail.resume_command}`} onClick={() => void resume(rexTarget)}><Play /><span className="btn-label">Resume</span></button>
+        {target !== null ? <Popover className="split-button" onOpen={loadTargets} trigger={({ toggle, open }) => <>
+          <button type="button" className="btn btn-primary split-main" title={`Resume in ${targetName}:\n${detail.resume_command}`} onClick={() => void resume(target)}><Play /><span className="btn-label">Resume</span></button>
           <button type="button" className="btn btn-primary split-toggle" aria-label="Where to resume" aria-expanded={open} onClick={toggle}><ChevronDown /></button>
         </>}>
-          {(close) => <>
-            <div className="menu-heading">Resume in Rex</div>
-            <button type="button" className={`menu-item${rexTarget === "new" ? " is-chosen" : ""}`} onClick={() => { close(); void resume("new"); }}><Plus /><span className="menu-item-main">New Rex session</span>{rexTarget === "new" && <span className="menu-item-hint">default</span>}</button>
-            {rex.sessions.map((s) => <button key={s.id} type="button" className={`menu-item${rexTarget === s.id ? " is-chosen" : ""}`} onClick={() => { close(); void resume(s.id); }}>
-              <SquareTerminal /><span className="menu-item-main">New tab in “{s.label}”</span>{rexTarget === s.id && <span className="menu-item-hint">default</span>}
-            </button>)}
-            <div className="menu-sep" />
-            <button type="button" className="menu-item" onClick={() => { close(); void copyText(detail.resume_command).then(() => toast("Resume command copied")); }}><ClipboardCopy /><span className="menu-item-main">Copy resume command</span></button>
-            <code className="menu-command">{detail.resume_command}</code>
-          </>}
-        </Popover> : <button type="button" className="btn btn-primary" title={rex?.reason ? `Rex: ${rex.reason}` : detail.resume_command}
+          {(close) => {
+            const item = (id: string, icon: React.ReactNode, name: string) => <button key={id} type="button" className={`menu-item${target === id ? " is-chosen" : ""}`} onClick={() => { close(); void resume(id); }}>
+              {icon}<span className="menu-item-main">{name}</span>{target === id && <span className="menu-item-hint">default</span>}
+            </button>;
+            return <>
+              {rex.available && <><div className="menu-heading">Resume in Rex</div>
+                {item("new", <Plus />, "New Rex session")}
+                {rex.sessions.map((s) => item(s.id, <SquareTerminal />, `New tab in “${s.label}”`))}</>}
+              {terminals.length > 0 && <><div className="menu-heading">Resume in a terminal</div>
+                {terminals.map((app) => item(`app:${app.id}`, <SquareTerminal />, app.name))}</>}
+              <div className="menu-sep" />
+              <button type="button" className="menu-item" onClick={() => { close(); void copyText(detail.resume_command).then(() => toast("Resume command copied")); }}><ClipboardCopy /><span className="menu-item-main">Copy resume command</span></button>
+              <code className="menu-command">{detail.resume_command}</code>
+            </>;
+          }}
+        </Popover> : targets === null ? <button type="button" className="btn btn-primary" disabled><Play /><span className="btn-label">Resume</span></button>
+        : <button type="button" className="btn btn-primary" title={detail.resume_command}
           onClick={() => void copyText(detail.resume_command).then(() => toast(`Copied: ${detail.resume_command}`))}><ClipboardCopy /><span className="btn-label">Copy resume</span></button>}
         <Popover trigger={({ toggle, open }) => <button type="button" className="icon-button" aria-label="More" aria-expanded={open} onClick={toggle}><MoreHorizontal /></button>}>
           {(close) => <>
             <div className="menu-heading">View</div>
+            <div className="menu-item menu-row"><ALargeSmall /><span className="menu-item-main">Text size</span><TextSizeControl /></div>
             <button type="button" className="menu-item" onClick={() => { close(); updateSettings({ showThinking: !settings.showThinking }); }}><Brain /><span className="menu-item-main">{settings.showThinking ? "Hide thinking" : "Show thinking"}</span></button>
             <button type="button" className="menu-item" onClick={() => { close(); updateSettings({ expandWork: !settings.expandWork }); }}>{settings.expandWork ? <ListCollapse /> : <ListTree />}<span className="menu-item-main">{settings.expandWork ? "Fold tool calls" : "Unfold tool calls"}</span></button>
             <div className="menu-sep" />
@@ -178,7 +188,7 @@ export function SessionView({ sessionKey, turn, home, liveTick, query, onBack }:
         </Popover>
       </div>
     </header>
-    <div className="chat-scroller">
+    <div className={`chat-scroller${settings.markFinal ? " mark-final" : ""}`}>
       <div ref={view} className="chat-view" onClick={onClick}>
         {detail.turns.length === 0 ? <div className="chat-empty">This session has no messages.</div> : <>
           <Transcript sessionKey={sessionKey} turns={turns} showThinking={settings.showThinking} expandWork={settings.expandWork} />
@@ -191,6 +201,14 @@ export function SessionView({ sessionKey, turn, home, liveTick, query, onBack }:
       </div>
     </div>
   </>;
+}
+
+/** Where Resume goes: the place chosen last, while it is still there; else Rex, else the first terminal, else nowhere (copy). */
+function resumeTarget(chosen: string, targets: ResumeTargets | null): string | null {
+  if (targets === null) return null;
+  const { rex, terminals } = targets;
+  if (chosen.startsWith("app:") ? terminals.some((app) => `app:${app.id}` === chosen) : rex.available && (chosen === "new" || rex.sessions.some((s) => s.id === chosen))) return chosen;
+  return rex.available ? "new" : terminals[0] !== undefined ? `app:${terminals[0].id}` : null;
 }
 
 function ago(iso: string): string {

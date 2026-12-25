@@ -376,6 +376,7 @@
   overflow-y: auto;
 }
 
+a.menu-item { text-decoration: none; }
 .menu-item svg { width: 15px; height: 15px; flex: none; color: var(--text-dim); }
 .menu-item.is-chosen .menu-item-main { color: var(--text-strong); }
 .menu-sep { height: 1px; margin: var(--space-1) 0; background: var(--border); }
@@ -546,13 +547,39 @@
 .markdown-mermaid { overflow-x: auto; }
 .markdown-mermaid[data-failed] { opacity: 0.8; }
 
+/* ---------- the agent's words ---------- */
+
+/* what an agent ends its work with is what someone comes back to read: it gets a ground of its own,
+   and what it said between its steps steps back */
+.mark-final .has-final > .chat-answer.is-final {
+  margin-top: var(--space-2);
+  padding: var(--chat-space-4) var(--chat-space-5);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+}
+.mark-final .has-final > .chat-answer:not(.is-final) > .markdown { color: color-mix(in srgb, var(--text) 78%, var(--text-dim)); }
+.chat-answer { align-self: stretch; min-width: 0; }
+.chat-answer > .markdown + .markdown { margin-top: var(--space-3); }
+/* a heading keeps close to the text it leads, further from what came before */
+.chat-turn-agent .markdown :is(.markdown-h1, .markdown-h2, .markdown-h3) { margin: var(--space-6) 0 var(--space-2); letter-spacing: var(--tracking-tight); text-wrap: balance; }
+.chat-turn-agent .markdown > :first-child { margin-top: 0; }
+
+.text-size { display: inline-flex; align-items: center; gap: 2px; }
+.text-size-now { min-width: 32px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-strong); font: inherit; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; cursor: pointer; }
+.text-size-now:disabled { color: var(--text-dim); cursor: default; }
+@media (hover: hover) { .text-size-now:not(:disabled):hover { background: var(--bg-hover); } }
+.menu-row { cursor: default; }
+@media (hover: hover) { .menu-row:hover { background: none; } }
+
+.link-button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
 /* ---------- dialogs ---------- */
 
 .settings { width: min(720px, calc(100vw - 2 * var(--space-4))); }
 .settings .modal-body { max-height: min(78vh, 760px); overflow-y: auto; }
 .settings-section { margin-bottom: var(--space-5); }
 .settings-section h3 { display: flex; align-items: center; gap: var(--space-2); }
-.settings-h3-icon { width: 16px; height: 16px; color: var(--text-dim); }
 .settings-section code { font-family: var(--font-mono); font-size: var(--fs-xs); }
 .phone-share { display: flex; align-items: flex-start; gap: var(--space-4); font-size: var(--fs-sm); }
 .phone-share p { margin: 0 0 var(--space-2); }
@@ -564,6 +591,11 @@
 .settings-section h3 { margin: 0 0 var(--space-2); color: var(--text-strong); font-size: var(--fs-md); font-weight: var(--fw-semibold); }
 .settings-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--control-h); margin-bottom: var(--space-2); font-size: var(--fs-sm); }
 .settings-row .hint { display: block; color: var(--text-dim); font-size: var(--fs-xs); }
+.settings .modal-header .segmented { margin-left: auto; }
+.settings-intro { margin: 0 0 var(--space-3); color: var(--text-dim); font-size: var(--fs-sm); line-height: var(--lh-base); }
+.text-sample { margin-bottom: var(--space-3); padding: var(--space-4); border: var(--hairline) solid var(--border); border-radius: var(--radius-lg); background: var(--bg-panel); }
+.text-sample .markdown { --chat-fs-body: calc(var(--fs-chat) * var(--chat-scale, 1)); }
+.text-sample .markdown .markdown-h3 { font-size: calc(var(--fs-h3) * var(--chat-scale, 1)); }
 .settings-sub { margin: var(--space-3) 0 var(--space-2); color: var(--text-dim); font-size: var(--fs-2xs); font-weight: var(--fw-semibold); letter-spacing: var(--tracking-caps); text-transform: uppercase; }
 
 .theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-2); }
@@ -610,9 +642,19 @@
 .profile-card-head .dim { color: var(--text-dim); font-size: var(--fs-xs); }
 .profile-card-head .switch { margin-left: auto; }
 .profile-fields { display: grid; grid-template-columns: 90px 1fr; gap: var(--space-1) var(--space-2); align-items: center; font-size: var(--fs-xs); }
-.profile-fields label { color: var(--text-dim); }
+.profile-fields :is(label, .profile-label) { color: var(--text-dim); }
 .profile-fields .input { height: 28px; font-family: var(--font-mono); font-size: var(--fs-xs); }
 .profile-path { color: var(--text-dim); font-family: var(--font-mono); font-size: var(--fs-2xs); overflow-wrap: anywhere; }
+
+.profile-actions { display: flex; gap: 6px; }
+.profile-add { align-self: flex-start; }
+.profile-agents { display: flex; flex-wrap: wrap; margin-bottom: var(--space-3); }
+.profile-agents > button { flex: 1 1 auto; }
+.profile-agents .agent-mark { display: inline-flex; }
+.profile-note { display: flex; align-items: flex-start; gap: var(--space-1); margin: 0 0 var(--space-1); color: var(--text-dim); font-size: var(--fs-xs); line-height: var(--lh-base); overflow-wrap: anywhere; }
+.profile-note svg { width: 13px; height: 13px; flex: none; margin-top: 2px; }
+.profile-note.is-ok svg { color: var(--status-done); }
+.profile-note.is-bad { color: var(--danger-text); }
 
 /* ---------- toasts ---------- */
 

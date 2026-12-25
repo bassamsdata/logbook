@@ -5,6 +5,7 @@
  */
 import { existsSync } from "node:fs";
 import type { RexTarget } from "../shared/types.ts";
+import { personShell } from "./terminals.ts";
 import { HOME, record, str } from "./util.ts";
 
 const REX_CANDIDATES = [process.env.REX_BIN, "/Applications/Rex.app/Contents/MacOS/rex", `${HOME}/.local/bin/rex`, "/opt/homebrew/bin/rex", "/usr/local/bin/rex"];
@@ -26,7 +27,8 @@ async function rex(args: string[], timeoutMs = 8000): Promise<{ code: number; st
 }
 
 export async function rexTargets(): Promise<RexTarget> {
-  const listed = await rex(["ls", "--json"]);
+  // a Rex that runs answers in a moment; one that doesn't must not hold up the other places to resume
+  const listed = await rex(["ls", "--json"], 1500);
   if (listed.code !== 0) return { available: false, sessions: [], reason: listed.stderr.trim() || "Rex is not running." };
   try {
     const sessions = (record(JSON.parse(listed.stdout)).sessions as unknown[] ?? []).map(record)
@@ -58,7 +60,7 @@ export interface ResumeRequest {
 }
 
 export async function resumeInRex(request: ResumeRequest): Promise<{ ok: boolean; message: string; session_id?: string }> {
-  const shell = process.env.SHELL && /\/(zsh|bash|fish)$/.test(process.env.SHELL) ? process.env.SHELL : "/bin/zsh";
+  const shell = personShell();
   const cwd = existsSync(request.cwd) ? request.cwd : HOME;
   // the person's interactive shell, so their aliases, functions and PATH are those of a terminal they open themselves
   const program = ["--shell=none", "--json", "--", shell, "-ic", request.command];

@@ -6,16 +6,21 @@
  *   logbook <session id>        open that session (a full id, a key, or the first 6+ characters)
  *   logbook <words…>            open Logbook searching for the words
  *   logbook phone [off]         open it on your phone, through Tailscale
- *   logbook status | stop | reindex | serve | url
+ *   logbook status | stop | reindex | serve | url | version
+ *
+ * It runs from a checkout (bin/logbook, with Bun) or as the single-file build (scripts/compile.ts),
+ * which holds the web app and Bun itself; either way the server is this same program's `serve`.
  */
 import { spawn, spawnSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { renderUnicodeCompact } from "uqr";
+import pkg from "../package.json";
 import { CACHE_DIR, loadConfig } from "../server/profiles.ts";
 import { phoneUrl, readTailnet, servingPhone, startServe, stopServe, tailscaleBinary } from "../server/tailscale.ts";
+import { HOME } from "../server/util.ts";
+import { isCompiled, ROOT } from "../server/web.ts";
 
-const ROOT = resolve(import.meta.dir, "..");
 const PORT = Number(process.env.LOGBOOK_PORT ?? loadConfig().port);
 const BASE = `http://127.0.0.1:${PORT}`;
 const PID_FILE = join(CACHE_DIR, "server.pid");
@@ -35,6 +40,7 @@ Usage:
                             (Tailscale Serve, HTTPS, your devices only) and shows a QR code
   logbook phone off         stop sharing it on the tailnet
   logbook url [<id|words>]  print the page's address instead of opening it
+  logbook version           this version
 
 Options:
   -p, --print               print the address instead of opening it
@@ -52,7 +58,7 @@ async function get<T>(path: string, timeoutMs = 1500): Promise<T | null> {
   }
 }
 
-interface Status { indexing: boolean; done: number; total: number; sessions: number; last_indexed_at: string | null }
+interface Status { indexing: boolean; done: number; total: number; sessions: number; last_indexed_at: string | null; version?: string }
 const status = () => get<Status>("/api/status");
 
 function newest(path: string): number {
@@ -66,6 +72,7 @@ function newest(path: string): number {
 
 /** Builds the web app when it is missing or older than its sources (a git pull, an edit). */
 function buildIfStale(): void {
+  if (isCompiled()) return;
   const built = join(ROOT, "dist", "index.html");
   const sources = Math.max(newest(join(ROOT, "src")), newest(join(ROOT, "shared")), newest(join(ROOT, "index.html")), newest(join(ROOT, "public")));
   if (existsSync(built) && statSync(built).mtimeMs >= sources) return;
@@ -76,11 +83,12 @@ function buildIfStale(): void {
 
 /** Starts the server in the background unless one answers already; resolves once it answers. */
 async function ensureServer(): Promise<void> {
-  if (await status() !== null) return;
+  const running = await status();
+  if (running !== null && (running.version === pkg.version || !await stopServer())) return;
   buildIfStale();
   mkdirSync(CACHE_DIR, { recursive: true });
   const log = openSync(LOG_FILE, "a");
-  const child = spawn("bun", ["run", join(ROOT, "server", "index.ts")], { cwd: ROOT, detached: true, stdio: ["ignore", log, log], env: { ...process.env, LOGBOOK_PORT: String(PORT) } });
+  const child = spawn(process.execPath, [...(isCompiled() ? [] : [join(ROOT, "bin", "logbook.ts")]), "serve"], { cwd: HOME, detached: true, stdio: ["ignore", log, log], env: { ...process.env, LOGBOOK_PORT: String(PORT) } });
   closeSync(log);
   child.unref();
   if (child.pid !== undefined) writeFileSync(PID_FILE, `${child.pid}\n`);
@@ -137,28 +145,41 @@ function serverPid(): number | null {
   const pid = Number(found);
   if (!Number.isInteger(pid) || pid <= 0) return null;
   const command = spawnSync("ps", ["-o", "command=", "-p", String(pid)], { encoding: "utf8" }).stdout ?? "";
-  return command.includes("server/index.ts") ? pid : null;
+  return /server\/index\.ts|logbook(\.ts)? serve\b/.test(command) ? pid : null;
+}
+
+/** Stops the server this command started (an older version, after an upgrade); false when it isn't one. */
+async function stopServer(): Promise<boolean> {
+  const pid = serverPid();
+  if (pid === null) return false;
+  process.kill(pid, "SIGTERM");
+  rmSync(PID_FILE, { force: true });
+  for (let waited = 0; waited < 5000 && await status() !== null; waited += 100) await Bun.sleep(100);
+  return true;
 }
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   if (args.includes("-h") || args.includes("--help") || args[0] === "help") { console.log(HELP); return; }
+  if (args[0] === "-v" || args[0] === "--version") { console.log(pkg.version); return; }
   const print = args.includes("-p") || args.includes("--print");
   const rest = args.filter((a) => a !== "-p" && a !== "--print");
   const [command, ...more] = rest;
 
   switch (command) {
     case "serve": {
+      if (await status() !== null) { console.error(`Logbook already runs at ${BASE}. Stop it first: logbook stop`); process.exit(1); }
       buildIfStale();
-      const child = spawn("bun", ["run", join(ROOT, "server", "index.ts")], { cwd: ROOT, stdio: "inherit", env: { ...process.env, LOGBOOK_PORT: String(PORT) } });
-      child.on("exit", (code) => process.exit(code ?? 0));
+      process.env.LOGBOOK_PORT = String(PORT);
+      await import("../server/index.ts");
       return;
     }
+    case "version": { console.log(pkg.version); return; }
     case "status": {
       const now = await status();
       if (now === null) { console.log(`Not running (${BASE}).`); process.exitCode = 1; return; }
       const pid = serverPid();
-      console.log(`Running at ${BASE}${pid !== null ? ` (pid ${pid})` : ""}.`);
+      console.log(`Logbook ${now.version ?? ""} running at ${BASE}${pid !== null ? ` (pid ${pid})` : ""}.`);
       console.log(now.indexing ? `Indexing: ${now.done} of ${now.total} changed sessions read.` : `${now.sessions} sessions indexed${now.last_indexed_at ? `, last at ${new Date(now.last_indexed_at).toLocaleTimeString()}` : ""}.`);
       const phone = await get<{ available: boolean; serving: boolean; url: string | null }>("/api/phone", 5000);
       if (phone?.serving) console.log(`On your phone: ${phone.url} (your tailnet only).`);
@@ -169,8 +190,7 @@ async function main(): Promise<void> {
     case "stop": {
       const pid = serverPid();
       if (pid === null) { console.log(await status() === null ? "Not running." : `Something answers at ${BASE}, but it isn't a server this command started.`); return; }
-      process.kill(pid, "SIGTERM");
-      rmSync(PID_FILE, { force: true });
+      await stopServer();
       console.log(`Stopped (pid ${pid}).`);
       return;
     }
