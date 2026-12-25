@@ -174,11 +174,14 @@ bun run typecheck
 bun test
 bun run build       # the web app into dist/, which the server serves
 bun run compile     # the single file, for this computer, to build/logbook
+bun run smoke       # builds that file, then starts and uses it over invented sessions
 bun run release     # the single file for every platform and the Homebrew formula, to build/release
 ```
 
 `bun run release --publish` also makes the GitHub release and updates the Homebrew tap. It wants a
 new version in `package.json`, and the commit to be on `main` already.
+
+Every push runs the type check, the tests and `bun run smoke` on Linux (x64 and ARM) and on an Intel Mac.
 
 `server/harnesses.ts` holds what Logbook knows about each agent: its command, its folders and the
 variables that move them. `server/sources/` has one reader per agent; `server/indexer.ts` keeps the SQLite full-text index;

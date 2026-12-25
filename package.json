@@ -16,6 +16,7 @@
     "typecheck": "tsc --noEmit -p .",
     "test": "bun test",
     "compile": "bun run scripts/compile.ts",
+    "smoke": "bun run scripts/smoke.ts",
     "release": "bun run scripts/release.ts",
     "demo": "bun run scripts/demo.ts"
   },
